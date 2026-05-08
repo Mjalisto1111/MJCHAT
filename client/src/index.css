@@ -1,0 +1,62 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@500;700&display=swap');
+@import 'tailwindcss';
+
+:root {
+  --base: #0f1117;
+  --base-soft: #161a24;
+  --panel: #1d2433;
+  --panel-soft: #293249;
+  --line: #36415d;
+  --text: #edf0f8;
+  --muted: #9da8c0;
+  --accent: #3dd9c8;
+  --accent-2: #ffbe55;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font-family: 'Space Grotesk', sans-serif;
+  background: radial-gradient(circle at 20% 10%, #28324b 0%, transparent 38%),
+    radial-gradient(circle at 85% 90%, #3a2232 0%, transparent 30%),
+    linear-gradient(135deg, var(--base) 0%, #0a0d14 100%);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.title-font {
+  font-family: 'Sora', sans-serif;
+}
+
+.glass {
+  background: linear-gradient(145deg, rgba(38, 46, 67, 0.8), rgba(22, 27, 40, 0.85));
+  border: 1px solid rgba(142, 155, 184, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: rgba(30, 35, 50, 0.7);
+}
+
+@keyframes float-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-float-up {
+  animation: float-up 0.35s ease-out;
+}

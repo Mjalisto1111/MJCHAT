@@ -1,10 +1,7 @@
-const User = require("../models/User");
-const FriendRequest = require("../models/FriendRequest");
-const Message = require("../models/Message");
-const Notification = require("../models/Notification");
+const { deleteUser, getUserById, listUsers, updateUserStatus } = require("../store");
 
-const listUsers = async (_req, res) => {
-  const users = await User.find().select("-passwordHash").sort({ createdAt: -1 });
+const listUsersHandler = async (_req, res) => {
+  const users = listUsers();
   return res.json({ users });
 };
 
@@ -16,42 +13,35 @@ const updateStatus = async (req, res) => {
     return res.status(400).json({ message: "Invalid status" });
   }
 
-  const user = await User.findById(userId);
+  const user = getUserById(userId);
   if (!user) {
     return res.status(404).json({ message: "User not found" });
   }
 
-  user.accountStatus = status;
-  await user.save();
+  const updatedUser = updateUserStatus(userId, status);
 
-  return res.json({ message: `User status updated to ${status}`, user });
+  return res.json({ message: `User status updated to ${status}`, user: updatedUser });
 };
 
-const deleteUser = async (req, res) => {
+const deleteUserHandler = async (req, res) => {
   const { userId } = req.params;
 
-  if (userId === req.user._id.toString()) {
+  if (userId === req.user.id) {
     return res.status(400).json({ message: "You cannot delete your own account" });
   }
 
-  const user = await User.findById(userId);
+  const user = getUserById(userId);
   if (!user) {
     return res.status(404).json({ message: "User not found" });
   }
 
-  await Promise.all([
-    User.updateMany({ friends: userId }, { $pull: { friends: userId } }),
-    FriendRequest.deleteMany({ $or: [{ from: userId }, { to: userId }] }),
-    Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] }),
-    Notification.deleteMany({ $or: [{ user: userId }, { actor: userId }] }),
-    User.deleteOne({ _id: userId }),
-  ]);
+  deleteUser(userId);
 
   return res.json({ message: "User deleted successfully" });
 };
 
 module.exports = {
-  listUsers,
+  listUsers: listUsersHandler,
   updateStatus,
-  deleteUser,
+  deleteUser: deleteUserHandler,
 };

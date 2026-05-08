@@ -4,7 +4,7 @@ Full-stack chat project with:
 
 - React + Tailwind CSS frontend
 - Node.js + Express backend
-- MongoDB database
+- SQLite database (local/embedded, no setup required)
 - Socket.IO for real-time events
 
 ## Features Implemented
@@ -45,13 +45,7 @@ Full-stack chat project with:
 
 ## Setup
 
-### 1) Start MongoDB
-
-Run local MongoDB (default used in examples):
-
-`mongodb://127.0.0.1:27017/realtime-chat`
-
-### 2) Backend
+### 1) Backend
 
 ```bash
 cd server
@@ -66,7 +60,7 @@ npm run dev
 cd client
 copy .env.example .env
 npm install
-npm run dev
+npm 2un dev
 ```
 
 ## Default Admin
@@ -83,8 +77,7 @@ When the backend starts, it auto-creates this admin account if it does not exist
 
 To use this app on your phone and share it with others, deploy:
 
-- MongoDB on MongoDB Atlas (cloud database)
-- Backend on Render (or Railway)
+- Backend on Render (or Railway) with SQLite bundled in
 - Frontend on Vercel (or Netlify)
 
 ### 1) Push Project to GitHub
@@ -100,18 +93,7 @@ git remote add origin https://github.com/<your-username>/<your-repo>.git
 git push -u origin main
 ```
 
-### 2) Create MongoDB Atlas Database
-
-1. Create a free Atlas cluster.
-2. Create a database user/password.
-3. In Network Access, allow `0.0.0.0/0` (or restrict later).
-4. Copy the connection string, for example:
-
-```text
-mongodb+srv://<db-user>:<db-pass>@<cluster-url>/realtime-chat?retryWrites=true&w=majority
-```
-
-### 3) Deploy Backend (Render)
+### 2) Deploy Backend (Render)
 
 1. Create a new Render Web Service from your GitHub repo.
 2. Set service root directory to `server`.
@@ -119,9 +101,8 @@ mongodb+srv://<db-user>:<db-pass>@<cluster-url>/realtime-chat?retryWrites=true&w
 4. Start command: `npm start`
 5. Add environment variables:
 
-- `MONGODB_URI` = your Atlas URI
 - `JWT_SECRET` = strong random secret
-- `CLIENT_URL` = your frontend domain (add after frontend deploy)
+- `CLIENT_URL` = your Vercel frontend URL (add after frontend deploys)
 - `ADMIN_USERNAME` = admin
 - `ADMIN_EMAIL` = your admin email
 - `ADMIN_PASSWORD` = strong admin password
@@ -132,7 +113,9 @@ mongodb+srv://<db-user>:<db-pass>@<cluster-url>/realtime-chat?retryWrites=true&w
 https://<your-backend-domain>/api/health
 ```
 
-### 4) Deploy Frontend (Vercel)
+(SQLite database is automatically included and stored in `server/data/` on the Render service)
+
+### 3) Deploy Frontend (Vercel)
 
 1. Import the same GitHub repo into Vercel.
 2. Set root directory to `client`.
@@ -145,17 +128,16 @@ https://<your-backend-domain>/api/health
 
 6. Deploy and open your frontend URL.
 
-### 5) Final CORS Update
+### 4) Final CORS Update
 
-After Vercel gives your frontend URL, set backend `CLIENT_URL` on Render to that exact URL and redeploy backend.
+If not already set in step 2, after Vercel gives your frontend URL, set backend `CLIENT_URL` on Render to that exact URL and redeploy backend.
 
-### 6) Use on Phone
+### 5) Use on Phone
 
 Open the Vercel frontend URL on your phone browser and share that link with other people.
 
 ## Production Checklist
 
 - Use strong secrets/passwords (do not keep defaults)
-- Keep Atlas and service credentials private
 - Do not commit real `.env` files
-- Consider restricting Atlas IP rules after initial testing
+- SQLite data is stored in `server/data/` (included in Render service automatically)

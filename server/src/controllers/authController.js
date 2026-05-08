@@ -1,6 +1,11 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+const {
+  createUser,
+  getUserByEmail,
+  getUserByEmailOrUsername,
+  updateUserProfilePicture,
+} = require("../store");
 
 const signToken = (userId) => jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
@@ -17,15 +22,15 @@ const register = async (req, res) => {
       return res.status(400).json({ message: "Username, email, and password are required" });
     }
 
-    const existing = await User.findOne({ $or: [{ email }, { username }] });
+    const existing = getUserByEmailOrUsername(email.toLowerCase(), username);
     if (existing) {
       return res.status(409).json({ message: "Email or username already exists" });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await User.create({
+    const user = createUser({
       username,
-      email,
+      email: email.toLowerCase(),
       passwordHash,
       accountStatus: "pending",
       profilePicture: defaultAvatar(username),
@@ -34,7 +39,7 @@ const register = async (req, res) => {
     return res.status(201).json({
       message: "Registration successful. Wait for admin approval.",
       user: {
-        id: user._id,
+        id: user.id,
         username: user.username,
         email: user.email,
         profilePicture: user.profilePicture,
@@ -54,7 +59,7 @@ const login = async (req, res) => {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email });
+    const user = getUserByEmail(email.toLowerCase(), { includePasswordHash: true, includeFriends: true });
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
@@ -76,12 +81,12 @@ const login = async (req, res) => {
       return res.status(403).json({ message: "Account banned" });
     }
 
-    const token = signToken(user._id.toString());
+    const token = signToken(user.id);
 
     return res.json({
       token,
       user: {
-        id: user._id,
+        id: user.id,
         username: user.username,
         email: user.email,
         profilePicture: user.profilePicture,
@@ -105,10 +110,9 @@ const updateProfilePicture = async (req, res) => {
     return res.status(400).json({ message: "profilePicture is required" });
   }
 
-  req.user.profilePicture = profilePicture.trim();
-  await req.user.save();
+  const user = updateUserProfilePicture(req.user.id, profilePicture.trim());
 
-  return res.json({ user: req.user });
+  return res.json({ user });
 };
 
 module.exports = {

@@ -1,8 +1,11 @@
 const http = require("http");
 const express = require("express");
-const mongoose = require("mongoose");
 const cors = require("cors");
 const dotenv = require("dotenv");
+
+// Initialize database FIRST before importing anything that uses store
+const { initializeDatabase } = require("./db");
+initializeDatabase();
 
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
@@ -10,8 +13,8 @@ const friendRoutes = require("./routes/friendRoutes");
 const chatRoutes = require("./routes/chatRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const { createSocketServer } = require("./socket");
-const User = require("./models/User");
 const bcrypt = require("bcryptjs");
+const { createUser, getUserByEmail } = require("./store");
 
 dotenv.config();
 
@@ -58,15 +61,15 @@ const ensureAdmin = async () => {
     return;
   }
 
-  const existing = await User.findOne({ email: process.env.ADMIN_EMAIL });
+  const existing = getUserByEmail(process.env.ADMIN_EMAIL.toLowerCase());
   if (existing) {
     return;
   }
 
   const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
-  await User.create({
+  createUser({
     username: process.env.ADMIN_USERNAME || "admin",
-    email: process.env.ADMIN_EMAIL,
+    email: process.env.ADMIN_EMAIL.toLowerCase(),
     passwordHash,
     role: "admin",
     accountStatus: "approved",
@@ -75,7 +78,6 @@ const ensureAdmin = async () => {
 
 const start = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
     await ensureAdmin();
 
     const port = process.env.PORT || 5000;

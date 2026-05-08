@@ -1,8 +1,13 @@
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
-const Message = require("../models/Message");
-const Notification = require("../models/Notification");
+const {
+  createMessage,
+  createNotification,
+  getUnreadMessagesFromUser,
+  getUserById,
+  markMessagesRead,
+  updateUserLastSeen,
+} = require("../store");
 
 const onlineByUserId = new Map();
 const allowedOrigins = Array.from(
@@ -63,7 +68,7 @@ const createSocketServer = (httpServer) => {
       }
 
       const payload = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(payload.userId);
+      const user = getUserById(payload.userId, { includeFriends: true });
       if (!user || user.accountStatus !== "approved") {
         return next(new Error("Unauthorized"));
       }
@@ -76,15 +81,16 @@ const createSocketServer = (httpServer) => {
   });
 
   io.on("connection", async (socket) => {
-    const userId = socket.user._id.toString();
+    const userId = socket.user.id;
 
     addSocketForUser(userId, socket.id);
-    await User.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } });
+    const connectedAt = new Date().toISOString();
+    updateUserLastSeen(userId, connectedAt);
 
     io.emit("presence:update", {
       userId,
       activeNow: true,
-      lastSeenAt: new Date(),
+      lastSeenAt: connectedAt,
       onlineUsers: normalizeOnlineUsers(),
     });
 
@@ -106,32 +112,24 @@ const createSocketServer = (httpServer) => {
       }
 
       const receiverOnline = onlineByUserId.has(toUserId);
-      const deliveredAt = receiverOnline ? new Date() : null;
+      const deliveredAt = receiverOnline ? new Date().toISOString() : null;
 
-      const message = await Message.create({
-        sender: userId,
-        receiver: toUserId,
+      const message = createMessage({
+        senderId: userId,
+        receiverId: toUserId,
         content: content.trim(),
         deliveredAt,
       });
 
-      const payload = {
-        _id: message._id,
-        sender: userId,
-        receiver: toUserId,
-        content: message.content,
-        createdAt: message.createdAt,
-        deliveredAt: message.deliveredAt,
-        readAt: message.readAt,
-      };
+      const payload = message;
 
       emitToUser(io, userId, "message:new", payload);
 
       emitToUser(io, toUserId, "message:new", payload);
 
-      await Notification.create({
-        user: toUserId,
-        actor: userId,
+      createNotification({
+        userId: toUserId,
+        actorId: userId,
         type: "new_message",
         text: `New message from ${socket.user.username}`,
       });
@@ -146,7 +144,7 @@ const createSocketServer = (httpServer) => {
 
       if (deliveredAt) {
         emitToUser(io, userId, "message:delivered", {
-          messageId: message._id,
+          messageId: message.id,
           deliveredAt,
         });
       }
@@ -157,29 +155,15 @@ const createSocketServer = (httpServer) => {
         return;
       }
 
-      const now = new Date();
-      const unread = await Message.find({
-        sender: withUserId,
-        receiver: userId,
-        readAt: null,
-      }).select("_id");
+      const now = new Date().toISOString();
+      const unread = getUnreadMessagesFromUser(withUserId, userId);
 
       if (unread.length === 0) {
         return;
       }
 
-      const unreadIds = unread.map((item) => item._id);
-      const unreadIdsAsString = unreadIds.map((item) => item.toString());
-
-      await Message.updateMany(
-        { _id: { $in: unreadIds } },
-        {
-          $set: {
-            deliveredAt: now,
-            readAt: now,
-          },
-        }
-      );
+      const unreadIdsAsString = unread.map((item) => item.id);
+      markMessagesRead(unreadIdsAsString, now);
 
       emitToUser(io, withUserId, "message:read", {
         byUserId: userId,
@@ -190,8 +174,8 @@ const createSocketServer = (httpServer) => {
 
     socket.on("disconnect", async () => {
       removeSocketForUser(userId, socket.id);
-      const now = new Date();
-      await User.updateOne({ _id: userId }, { $set: { lastSeenAt: now } });
+      const now = new Date().toISOString();
+      updateUserLastSeen(userId, now);
 
       io.emit("presence:update", {
         userId,

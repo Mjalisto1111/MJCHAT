@@ -6,6 +6,9 @@ server/node_modules/
 # build output
 client/dist/
 
+# local data
+server/data/
+
 # env files
 .env
 .env.*

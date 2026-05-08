@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+const { getUserById } = require("../store");
 
 const authRequired = async (req, res, next) => {
   try {
@@ -11,7 +11,7 @@ const authRequired = async (req, res, next) => {
     }
 
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(payload.userId).select("-passwordHash");
+    const user = getUserById(payload.userId, { includeFriends: true });
 
     if (!user) {
       return res.status(401).json({ message: "Invalid authentication token" });

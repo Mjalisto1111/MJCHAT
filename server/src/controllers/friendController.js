@@ -1,20 +1,24 @@
-const FriendRequest = require("../models/FriendRequest");
-const Notification = require("../models/Notification");
-const User = require("../models/User");
+const {
+  addFriendship,
+  areFriends,
+  createFriendRequest,
+  createNotification,
+  deleteRequestsBetweenUsers,
+  getPendingFriendRequestBetween,
+  getPendingFriendRequestForRecipient,
+  getUserById,
+  listFriends: listFriendsInStore,
+  listIncomingRequests,
+  removeFriendship,
+  searchApprovedUsers,
+  updateFriendRequestStatus,
+  userExists,
+} = require("../store");
 
 const searchUsers = async (req, res) => {
   const { q = "" } = req.query;
 
-  const users = await User.find({
-    accountStatus: "approved",
-    _id: { $ne: req.user._id },
-    $or: [
-      { username: { $regex: q, $options: "i" } },
-      { email: { $regex: q, $options: "i" } },
-    ],
-  })
-    .select("username email lastSeenAt profilePicture")
-    .limit(20);
+  const users = searchApprovedUsers(q, req.user.id);
 
   return res.json({ users });
 };
@@ -26,37 +30,31 @@ const sendRequest = async (req, res) => {
     return res.status(400).json({ message: "toUserId is required" });
   }
 
-  if (toUserId === req.user._id.toString()) {
+  if (toUserId === req.user.id) {
     return res.status(400).json({ message: "Cannot send request to yourself" });
   }
 
-  const target = await User.findById(toUserId);
+  const target = getUserById(toUserId);
   if (!target || target.accountStatus !== "approved") {
     return res.status(404).json({ message: "Target user not available" });
   }
 
-  const alreadyFriends = req.user.friends.some((id) => id.toString() === toUserId);
+  const alreadyFriends = areFriends(req.user.id, toUserId);
   if (alreadyFriends) {
     return res.status(409).json({ message: "Already friends" });
   }
 
-  const existing = await FriendRequest.findOne({
-    $or: [
-      { from: req.user._id, to: toUserId },
-      { from: toUserId, to: req.user._id },
-    ],
-    status: "pending",
-  });
+  const existing = getPendingFriendRequestBetween(req.user.id, toUserId);
 
   if (existing) {
     return res.status(409).json({ message: "Friend request already pending" });
   }
 
-  const request = await FriendRequest.create({ from: req.user._id, to: toUserId });
+  const request = createFriendRequest({ fromUserId: req.user.id, toUserId });
 
-  await Notification.create({
-    user: toUserId,
-    actor: req.user._id,
+  createNotification({
+    userId: toUserId,
+    actorId: req.user.id,
     type: "friend_request",
     text: `${req.user.username} sent you a friend request`,
   });
@@ -65,9 +63,7 @@ const sendRequest = async (req, res) => {
 };
 
 const incomingRequests = async (req, res) => {
-  const requests = await FriendRequest.find({ to: req.user._id, status: "pending" })
-    .populate("from", "username email profilePicture")
-    .sort({ createdAt: -1 });
+  const requests = listIncomingRequests(req.user.id);
 
   return res.json({ requests });
 };
@@ -80,45 +76,31 @@ const respondRequest = async (req, res) => {
     return res.status(400).json({ message: "Action must be accept or reject" });
   }
 
-  const request = await FriendRequest.findOne({
-    _id: requestId,
-    to: req.user._id,
-    status: "pending",
-  });
+  const request = getPendingFriendRequestForRecipient(requestId, req.user.id);
 
   if (!request) {
     return res.status(404).json({ message: "Friend request not found" });
   }
 
   if (action === "accept") {
-    request.status = "accepted";
+    addFriendship(request.from.id, req.user.id);
 
-    await User.updateOne({ _id: request.from }, { $addToSet: { friends: request.to } });
-    await User.updateOne({ _id: request.to }, { $addToSet: { friends: request.from } });
-
-    await Notification.create({
-      user: request.from,
-      actor: request.to,
+    createNotification({
+      userId: request.from.id,
+      actorId: req.user.id,
       type: "friend_accepted",
       text: `${req.user.username} accepted your friend request`,
     });
   }
 
-  if (action === "reject") {
-    request.status = "rejected";
-  }
+  const updatedRequest = updateFriendRequestStatus(requestId, action === "accept" ? "accepted" : "rejected");
 
-  await request.save();
-
-  return res.json({ message: `Request ${action}ed`, request });
+  return res.json({ message: `Request ${action}ed`, request: updatedRequest });
 };
 
 const listFriends = async (req, res) => {
-  const user = await User.findById(req.user._id).populate(
-    "friends",
-    "username email lastSeenAt profilePicture"
-  );
-  return res.json({ friends: user.friends });
+  const friends = listFriendsInStore(req.user.id);
+  return res.json({ friends });
 };
 
 const removeFriend = async (req, res) => {
@@ -128,26 +110,18 @@ const removeFriend = async (req, res) => {
     return res.status(400).json({ message: "friendId is required" });
   }
 
-  const friendExists = await User.exists({ _id: friendId });
+  const friendExists = userExists(friendId);
   if (!friendExists) {
     return res.status(404).json({ message: "Friend not found" });
   }
 
-  const isFriend = req.user.friends.some((id) => id.toString() === friendId);
+  const isFriend = areFriends(req.user.id, friendId);
   if (!isFriend) {
     return res.status(400).json({ message: "This user is not in your friends list" });
   }
 
-  await Promise.all([
-    User.updateOne({ _id: req.user._id }, { $pull: { friends: friendId } }),
-    User.updateOne({ _id: friendId }, { $pull: { friends: req.user._id } }),
-    FriendRequest.deleteMany({
-      $or: [
-        { from: req.user._id, to: friendId },
-        { from: friendId, to: req.user._id },
-      ],
-    }),
-  ]);
+  removeFriendship(req.user.id, friendId);
+  deleteRequestsBetweenUsers(req.user.id, friendId);
 
   return res.json({ message: "Friend removed successfully" });
 };
